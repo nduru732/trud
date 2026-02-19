@@ -1,0 +1,21 @@
+{% extends "messaging/base_messaging.html" %}
+
+{% block title %}Sent{% endblock %}
+
+{% block content %}
+  <h1 class="page-title">Sent Messages</h1>
+
+  {% if message_list %}
+    <div class="message-list">
+      {% for msg in message_list %}
+        <a href="{% url 'messaging:message_detail' msg.id %}" class="message-row">
+          <span class="from">{{ msg.recipient.name|default:msg.recipient.email }}</span>
+          <span class="subject">{{ msg.subject }}</span>
+          <span class="date">{{ msg.timestamp|date:"M j, Y g:i A" }}</span>
+        </a>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p>You have not sent any messages yet.</p>
+  {% endif %}
+{% endblock %}

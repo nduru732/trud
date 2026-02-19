@@ -1,0 +1,45 @@
+{% extends "messaging/base_messaging.html" %}
+
+{% block title %}{{ message.subject }}{% endblock %}
+
+{% block content %}
+  <div class="message-detail-card">
+    <div class="meta">
+      <strong>From:</strong> {{ message.sender.name|default:message.sender.email }}<br>
+      <strong>To:</strong> {{ message.recipient.name|default:message.recipient.email }}<br>
+      <strong>Date:</strong> {{ message.timestamp|date:"M j, Y g:i A" }}
+    </div>
+    <h2 style="margin-top: 0;">{{ message.subject }}</h2>
+    <div class="body">{{ message.body|linebreaksbr }}</div>
+    <div style="margin-top: 24px; display: flex; gap: 12px; flex-wrap: wrap;">
+      <a href="{% url 'messaging:reply' message.id %}" class="btn btn-primary">Reply</a>
+      <form method="post" action="{% url 'messaging:message_delete' message.id %}" style="display: inline;" onsubmit="return confirm('Delete this message?');">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-danger">Delete</button>
+      </form>
+      <a href="{% url 'messaging:inbox' %}" class="btn btn-secondary">Back to Inbox</a>
+      <a href="{% url 'messaging:sent' %}" class="btn btn-secondary">Sent</a>
+    </div>
+  </div>
+
+  {% if thread %}
+    <h3>Replies</h3>
+    {% for reply in thread %}
+      <div class="message-detail-card thread-item">
+        <div class="meta">
+          <strong>From:</strong> {{ reply.sender.name|default:reply.sender.email }}
+          <strong>To:</strong> {{ reply.recipient.name|default:reply.recipient.email }}
+          <strong>Date:</strong> {{ reply.timestamp|date:"M j, Y g:i A" }}
+        </div>
+        <div class="body">{{ reply.body|linebreaksbr }}</div>
+        <div style="margin-top: 12px;">
+          <a href="{% url 'messaging:reply' reply.id %}" class="btn btn-primary">Reply</a>
+          <form method="post" action="{% url 'messaging:message_delete' reply.id %}" style="display: inline;" onsubmit="return confirm('Delete this message?');">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-danger">Delete</button>
+          </form>
+        </div>
+      </div>
+    {% endfor %}
+  {% endif %}
+{% endblock %}

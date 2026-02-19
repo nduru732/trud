@@ -1,0 +1,39 @@
+{% extends "messaging/base_messaging.html" %}
+
+{% block title %}{% if reply_to_id %}Reply{% else %}Compose{% endif %}{% endblock %}
+
+{% block content %}
+  <h1 class="page-title">{% if reply_to_id %}Reply to message{% else %}Compose message{% endif %}</h1>
+
+  <form method="post" action="">
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+      <div class="form-errors">{{ form.non_field_errors }}</div>
+    {% endif %}
+    {% if form.errors %}
+      <div class="form-errors">
+        <ul>
+          {% for field in form %}
+            {% for error in field.errors %}<li>{{ field.label }}: {{ error }}</li>{% endfor %}
+          {% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+    <div class="form-group">
+      <label for="id_recipient">Recipient</label>
+      {{ form.recipient }}
+    </div>
+    <div class="form-group">
+      <label for="id_subject">Subject</label>
+      {{ form.subject }}
+    </div>
+    <div class="form-group">
+      <label for="id_body">Message</label>
+      {{ form.body }}
+    </div>
+    <div style="display: flex; gap: 12px;">
+      <button type="submit" class="btn btn-primary">Send</button>
+      <a href="{% url 'messaging:inbox' %}" class="btn btn-secondary">Cancel</a>
+    </div>
+  </form>
+{% endblock %}

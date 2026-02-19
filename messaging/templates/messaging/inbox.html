@@ -1,0 +1,21 @@
+{% extends "messaging/base_messaging.html" %}
+
+{% block title %}Inbox{% endblock %}
+
+{% block content %}
+  <h1 class="page-title">Inbox {% if unread_count %}({{ unread_count }} unread){% endif %}</h1>
+
+  {% if message_list %}
+    <div class="message-list">
+      {% for msg in message_list %}
+        <a href="{% url 'messaging:message_detail' msg.id %}" class="message-row {% if not msg.read %}unread{% endif %}">
+          <span class="from">{{ msg.sender.name|default:msg.sender.email }}</span>
+          <span class="subject">{{ msg.subject }}</span>
+          <span class="date">{{ msg.timestamp|date:"M j, Y g:i A" }}</span>
+        </a>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p>No messages in your inbox.</p>
+  {% endif %}
+{% endblock %}
