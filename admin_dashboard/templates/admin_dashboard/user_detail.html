@@ -1,0 +1,114 @@
+{% extends "admin_dashboard/base.html" %}
+{% block title %}User Details{% endblock title %}
+{% block page_title %}User Details{% endblock page_title %}
+{% block content %}
+<div class="fade-in">
+  <nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb" style="background:transparent;padding:0">
+      <li class="breadcrumb-item"><a href="{% url 'admin_dashboard:users' %}" style="color:var(--text-secondary)">Users</a></li>
+      <li class="breadcrumb-item active" aria-current="page">{% firstof user.name user.email %}</li>
+    </ol>
+  </nav>
+
+  <div class="row">
+    <div class="col-lg-4 mb-4">
+      <div class="card h-100">
+        <div class="card-body text-center">
+          {% if user.profile_picture %}
+          <img src="{{ user.profile_picture.url }}" alt="" class="rounded-circle mb-3" style="width:100px;height:100px;object-fit:cover" />
+          {% else %}
+          <div class="user-avatar mx-auto mb-3" style="width:100px;height:100px;font-size:2rem">{% firstof user.name user.email|slice:":1"|upper %}</div>
+          {% endif %}
+          <h5 class="card-title">{% firstof user.name user.email %}</h5>
+          <p class="text-secondary small mb-2">{{ user.email }}</p>
+          <span class="badge {% if user.account_type == 'organisation' %}badge-info{% else %}badge-primary{% endif %}">{{ user.get_account_type_display|default:user.account_type }}</span>
+          {% if user.is_verified %}
+          <span class="badge badge-success ms-1">Verified</span>
+          {% else %}
+          <span class="badge badge-warning ms-1">Pending verification</span>
+          {% endif %}
+          <hr />
+          <p class="small text-start text-secondary mb-0"><strong>Joined:</strong> {{ user.created_at|date:"M d, Y" }}</p>
+          <p class="small text-start text-secondary mb-0"><strong>Last login:</strong> {% if user.last_login %}{{ user.last_login|date:"M d, Y H:i" }}{% else %}—{% endif %}</p>
+          {% if user.phone_number %}<p class="small text-start text-secondary mb-0"><strong>Phone:</strong> {{ user.phone_number }}</p>{% endif %}
+          {% if user.locality %}<p class="small text-start text-secondary mb-0"><strong>Location:</strong> {{ user.locality }}</p>{% endif %}
+          <div class="mt-3 d-flex flex-wrap gap-2 justify-content-center">
+            {% if not user.is_verified %}
+            <button type="button" class="btn btn-success btn-sm" onclick="verifyUser({{ user.id }})">Verify User</button>
+            {% else %}
+            <button type="button" class="btn btn-warning btn-sm" onclick="unverifyUser({{ user.id }})">Unverify User</button>
+            {% endif %}
+            <a href="/admin/users/user/{{ user.id }}/change/" class="btn btn-secondary btn-sm" target="_blank">Edit in Django Admin</a>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-8">
+      <div class="card mb-4">
+        <div class="card-header">
+          <span class="card-title">Listings ({{ listings_count }})</span>
+          <a href="{% url 'admin_dashboard:listings' %}?owner={{ user.id }}" class="btn btn-sm btn-primary">View all</a>
+        </div>
+        <div class="card-body p-0">
+          <ul class="list-group list-group-flush">
+            {% for listing in listings|slice:":5" %}
+            <li class="list-group-item d-flex justify-content-between align-items-center" style="background:var(--bg-secondary);border-color:var(--border)">
+              <a href="{% url 'admin_dashboard:listing_detail' listing.id %}" style="color:var(--text-primary)">{{ listing.title }}</a>
+              <span class="badge {% if listing.status == 'active' %}badge-success{% elif listing.status == 'pending' %}badge-warning{% else %}badge-secondary{% endif %}">{{ listing.status }}</span>
+            </li>
+            {% empty %}
+            <li class="list-group-item text-secondary" style="background:var(--bg-secondary);border-color:var(--border)">No listings.</li>
+            {% endfor %}
+          </ul>
+        </div>
+      </div>
+      <div class="card mb-4">
+        <div class="card-header">
+          <span class="card-title">Activity Log</span>
+        </div>
+        <div class="card-body p-0">
+          <ul class="activity-list">
+            {% for activity in activities|slice:":20" %}
+            <li class="activity-item">
+              <div class="activity-icon metric-icon blue" style="width:36px;height:36px;min-width:36px"><i class="bi bi-activity"></i></div>
+              <div class="activity-content">
+                <div class="activity-title">{{ activity.get_activity_type_display|default:activity.activity_type }} — {{ activity.target_type }} #{{ activity.target_id }}</div>
+                <div class="activity-meta">{{ activity.timestamp|date:"M d, Y H:i" }}</div>
+              </div>
+            </li>
+            {% empty %}
+            <li class="activity-item"><div class="activity-content text-secondary">No recent activity.</div></li>
+            {% endfor %}
+          </ul>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Account Actions</span>
+        </div>
+        <div class="card-body">
+          <p class="small text-secondary mb-2">Suspend, change role, or view login history from Django Admin.</p>
+          <a href="/admin/users/user/{{ user.id }}/change/" class="btn btn-secondary btn-sm" target="_blank">Open in Django Admin</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  window.verifyUser = function(userId) {
+    if (!confirm("Verify this user?")) return;
+    fetch("/admin-dashboard/users/" + userId + "/verify/", { method: "POST", headers: { "X-CSRFToken": getCookie("csrftoken"), "Content-Type": "application/json" }, body: "{}" })
+      .then(function(r) { return r.json(); })
+      .then(function(data) { if (data.success) window.location.reload(); else alert(data.message || "Failed"); })
+      .catch(function() { alert("Request failed"); });
+  };
+  window.unverifyUser = function(userId) {
+    if (!confirm("Unverify this user?")) return;
+    fetch("/admin-dashboard/users/" + userId + "/unverify/", { method: "POST", headers: { "X-CSRFToken": getCookie("csrftoken"), "Content-Type": "application/json" }, body: "{}" })
+      .then(function(r) { return r.json(); })
+      .then(function(data) { if (data.success) window.location.reload(); else alert(data.message || "Failed"); })
+      .catch(function() { alert("Request failed"); });
+  };
+  window.exportToPDF = function() { alert("Export PDF: use the Users list page and export table as CSV, or use browser Print to PDF."); };
+</script>
+{% endblock content %}

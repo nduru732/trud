@@ -1,0 +1,215 @@
+{% extends "admin_dashboard/base.html" %}
+{% block title %}Listings{% endblock title %}
+{% block page_title %}Listing Management{% endblock page_title %}
+{% block content %}
+<div class="fade-in">
+  <form method="get" action="{% url 'admin_dashboard:listings' %}" class="card mb-4">
+    <div class="card-header"><span class="card-title">Filters</span></div>
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-12 col-md-3">
+          <label class="form-label small text-secondary">Search</label>
+          <input type="text" name="search" class="form-control" placeholder="Title or description..." value="{{ search_query }}" />
+        </div>
+        <div class="col-12 col-md-2">
+          <label class="form-label small text-secondary">Status</label>
+          <select name="status" class="form-select">
+            <option value="">All</option>
+            <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>Pending</option>
+            <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active</option>
+            <option value="rejected" {% if status_filter == 'rejected' %}selected{% endif %}>Rejected</option>
+            <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Inactive</option>
+          </select>
+        </div>
+        <div class="col-12 col-md-2">
+          <label class="form-label small text-secondary">Type</label>
+          <select name="listing_type" class="form-select">
+            <option value="">All</option>
+            <option value="rent" {% if listing_type_filter == 'rent' %}selected{% endif %}>Rent</option>
+            <option value="sale" {% if listing_type_filter == 'sale' %}selected{% endif %}>Sale</option>
+            <option value="lease" {% if listing_type_filter == 'lease' %}selected{% endif %}>Lease</option>
+          </select>
+        </div>
+        <div class="col-12 col-md-2">
+          <label class="form-label small text-secondary">Owner ID</label>
+          <input type="text" name="owner" class="form-control" placeholder="Filter by owner ID" value="{{ owner_filter }}" />
+        </div>
+        <div class="col-12 col-md-2 d-flex align-items-end">
+          <button type="submit" class="btn btn-primary">Apply</button>
+        </div>
+        <div class="col-12 col-md-2 d-flex align-items-end">
+          <a href="{% url 'admin_dashboard:export_csv' 'listings' %}" class="btn btn-secondary">Export CSV</a>
+        </div>
+      </div>
+    </div>
+  </form>
+
+  <div class="metrics-grid mb-4">
+    <div class="metric-card">
+      <div class="metric-icon blue"><i class="bi bi-house"></i></div>
+      <div class="metric-value">{{ total_listings }}</div>
+      <div class="metric-label">Total Listings</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-icon green"><i class="bi bi-check-circle"></i></div>
+      <div class="metric-value">{{ active_listings }}</div>
+      <div class="metric-label">Active</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-icon orange"><i class="bi bi-hourglass-split"></i></div>
+      <div class="metric-value">{{ pending_listings }}</div>
+      <div class="metric-label">Pending Approval</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-icon purple"><i class="bi bi-plus-circle"></i></div>
+      <div class="metric-value">{{ new_listings }}</div>
+      <div class="metric-label">Added (this period)</div>
+    </div>
+  </div>
+
+  <div class="card mb-4">
+    <div class="card-body p-0 overflow-auto">
+      <form id="bulk-listings-form">
+        <div class="p-2 border-bottom d-flex align-items-center gap-2 flex-wrap">
+          <button type="button" class="btn btn-sm btn-secondary" onclick="toggleAllListings(this)">Select All</button>
+          <span class="small text-secondary" id="listings-selected-count">0 selected</span>
+          <div class="dropdown">
+            <button class="btn btn-sm btn-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" id="bulk-listings-btn" disabled>Bulk Action</button>
+            <ul class="dropdown-menu">
+              <li><a class="dropdown-item" href="#" onclick="bulkListingAction('approve'); return false;">Approve</a></li>
+              <li><a class="dropdown-item" href="#" onclick="bulkListingAction('reject'); return false;">Reject</a></li>
+            </ul>
+          </div>
+        </div>
+      <table class="data-table" id="listings-table">
+        <thead>
+          <tr>
+            <th style="width:40px"><input type="checkbox" id="select-all-listings" onclick="toggleAllListings(this)" /></th>
+            <th>Image</th>
+            <th>Title</th>
+            <th>Owner</th>
+            <th>Price</th>
+            <th>Type</th>
+            <th>Status</th>
+            <th>Beds / Baths / Area</th>
+            <th>Location</th>
+            <th>Created</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for listing in listings %}
+          <tr>
+            <td><input type="checkbox" class="listing-checkbox" name="ids" value="{{ listing.id }}" onchange="updateListingsCount()" /></td>
+            <td>
+              {% if listing.images.first %}
+              <img src="{{ listing.images.first.image.url }}" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:8px" />
+              {% else %}
+              <div style="width:48px;height:48px;background:var(--border);border-radius:8px;display:flex;align-items:center;justify-content:center"><i class="bi bi-image text-secondary"></i></div>
+              {% endif %}
+            </td>
+            <td><a href="{% url 'admin_dashboard:listing_detail' listing.id %}" style="color:var(--text-primary);font-weight:500">{{ listing.title|truncatewords:6 }}</a></td>
+            <td><a href="{% url 'admin_dashboard:user_detail' listing.owner.id %}">{% firstof listing.owner.name listing.owner.email %}</a></td>
+            <td>{{ listing.price }}{% if listing.listing_type == 'rent' %} /mo{% endif %}</td>
+            <td><span class="badge badge-info">{{ listing.get_listing_type_display|default:listing.listing_type }}</span></td>
+            <td><span class="badge {% if listing.status == 'active' %}badge-success{% elif listing.status == 'pending' %}badge-warning{% elif listing.status == 'rejected' %}badge-danger{% else %}badge-secondary{% endif %}">{{ listing.status }}</span></td>
+            <td>{{ listing.bedrooms }} / {{ listing.bathrooms }} / {{ listing.area|default:"-" }}</td>
+            <td>{{ listing.city|default:listing.locality|default:"-" }}</td>
+            <td>{{ listing.created_at|date:"M d, Y" }}</td>
+            <td>
+              <a href="{% url 'admin_dashboard:listing_detail' listing.id %}" class="btn btn-sm btn-secondary">View</a>
+              {% if listing.status == 'pending' %}<button type="button" class="btn btn-sm btn-success" onclick="approveListing({{ listing.id }})">Approve</button>{% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="11" class="text-center text-secondary py-4">No listings match your filters.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </form>
+    </div>
+    {% if listings.has_other_pages %}
+    <div class="card-footer d-flex justify-content-between align-items-center">
+      <span class="pagination-info">Page {{ listings.number }} of {{ listings.paginator.num_pages }}</span>
+      <ul class="pagination mb-0">
+        {% if listings.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ listings.previous_page_number }}{% if search_query %}&search={{ search_query }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}{% if listing_type_filter %}&listing_type={{ listing_type_filter }}{% endif %}{% if owner_filter %}&owner={{ owner_filter }}{% endif %}">Previous</a></li>{% endif %}
+        {% if listings.has_next %}<li class="page-item"><a class="page-link" href="?page={{ listings.next_page_number }}{% if search_query %}&search={{ search_query }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}{% if listing_type_filter %}&listing_type={{ listing_type_filter }}{% endif %}{% if owner_filter %}&owner={{ owner_filter }}{% endif %}">Next</a></li>{% endif %}
+      </ul>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="charts-grid">
+    <div class="chart-container">
+      <div class="chart-header"><span class="chart-title">Listings by Status</span></div>
+      <div class="chart-wrapper"><canvas id="listingsByStatusChart"></canvas></div>
+    </div>
+    <div class="chart-container">
+      <div class="chart-header"><span class="chart-title">Listings by Type</span></div>
+      <div class="chart-wrapper"><canvas id="listingsByTypeChart"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  var active = {{ active_listings }};
+  var pending = {{ pending_listings }};
+  var total = {{ total_listings }};
+  var colors = window.chartColors || { text: "#64748b", colors: ["#3b82f6", "#10b981", "#f59e0b", "#ef4444"] };
+  if (document.getElementById("listingsByStatusChart")) {
+    new Chart(document.getElementById("listingsByStatusChart"), {
+      type: "pie",
+      data: {
+        labels: ["Active", "Pending", "Rejected"],
+        datasets: [{ data: [active, pending, Math.max(0, total - active - pending)], backgroundColor: [colors.colors[1], colors.colors[2], colors.colors[3]] }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom", labels: { color: colors.text } } } }
+    });
+  }
+  if (document.getElementById("listingsByTypeChart")) {
+    new Chart(document.getElementById("listingsByTypeChart"), {
+      type: "doughnut",
+      data: {
+        labels: ["Rent", "Sale", "Lease"],
+        datasets: [{ data: [total, 0, 0], backgroundColor: colors.colors }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom", labels: { color: colors.text } } } }
+    });
+  }
+  window.exportToPDF = function() { window.location.href = "{% url 'admin_dashboard:export_csv' 'listings' %}"; };
+  function approveListing(id) {
+    if (!confirm("Approve this listing?")) return;
+    fetch("/admin-dashboard/listings/" + id + "/approve/", { method: "POST", headers: { "X-CSRFToken": getCookie("csrftoken"), "Content-Type": "application/json" }, body: "{}" })
+      .then(function(r) { return r.json(); })
+      .then(function(data) { if (data.success) window.location.reload(); else alert(data.message || "Failed"); })
+      .catch(function() { alert("Request failed"); });
+  }
+  function toggleAllListings(btn) {
+    var cbs = document.querySelectorAll(".listing-checkbox");
+    var checked = (btn && btn.type === "checkbox") ? btn.checked : (document.querySelectorAll(".listing-checkbox:checked").length < cbs.length);
+    cbs.forEach(function(cb) { cb.checked = checked; });
+    var sa = document.getElementById("select-all-listings");
+    if (sa) sa.checked = checked;
+    updateListingsCount();
+  }
+  function updateListingsCount() {
+    var n = document.querySelectorAll(".listing-checkbox:checked").length;
+    document.getElementById("listings-selected-count").textContent = n + " selected";
+    document.getElementById("bulk-listings-btn").disabled = n === 0;
+  }
+  function bulkListingAction(action) {
+    var ids = Array.from(document.querySelectorAll(".listing-checkbox:checked")).map(function(cb) { return parseInt(cb.value, 10); });
+    if (ids.length === 0) { alert("Select at least one listing"); return; }
+    var reason = "";
+    if (action === "reject") { reason = prompt("Rejection reason (optional):") || ""; }
+    else if (!confirm("Approve " + ids.length + " listing(s)?")) return;
+    var body = JSON.stringify({ ids: ids, action: action, reason: reason });
+    fetch("/admin-dashboard/listings/bulk-action/", { method: "POST", headers: { "X-CSRFToken": getCookie("csrftoken"), "Content-Type": "application/json" }, body: body })
+      .then(function(r) { return r.json(); })
+      .then(function(data) { if (data.success) { alert("Done. " + data.count + " updated."); window.location.reload(); } else alert(data.error || "Failed"); })
+      .catch(function() { alert("Request failed"); });
+  }
+})();
+</script>
+{% endblock content %}

@@ -1,0 +1,58 @@
+{% extends "admin_dashboard/base.html" %}
+{% block title %}Inbox Messages{% endblock title %}
+{% block page_title %}Inbox Messages{% endblock page_title %}
+{% block content %}
+<div class="fade-in">
+  <form method="get" action="{% url 'admin_dashboard:inbox_messages' %}" class="card mb-4">
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-12 col-md-6">
+          <input type="text" name="search" class="form-control" placeholder="Search subject, body, sender, recipient..." value="{{ search }}" />
+        </div>
+        <div class="col-12 col-md-2">
+          <button type="submit" class="btn btn-primary">Search</button>
+        </div>
+      </div>
+    </div>
+  </form>
+
+  <div class="card mb-4">
+    <div class="card-body p-0 overflow-auto">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Subject</th>
+            <th>From</th>
+            <th>To</th>
+            <th>Date</th>
+            <th>Read</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for msg in messages %}
+          <tr>
+            <td>{{ msg.subject|truncatewords:8 }}</td>
+            <td><a href="{% url 'admin_dashboard:user_detail' msg.sender.id %}">{{ msg.sender.email }}</a></td>
+            <td><a href="{% url 'admin_dashboard:user_detail' msg.recipient.id %}">{{ msg.recipient.email }}</a></td>
+            <td>{{ msg.timestamp|date:"M d, Y H:i" }}</td>
+            <td>{% if msg.read %}<i class="bi bi-check2 text-success"></i>{% else %}<i class="bi bi-circle text-secondary"></i>{% endif %}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="5" class="text-center text-secondary py-4">No messages.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if messages.has_other_pages %}
+    <div class="card-footer d-flex justify-content-between align-items-center">
+      <span class="pagination-info">Page {{ messages.number }} of {{ messages.paginator.num_pages }}</span>
+      <ul class="pagination mb-0">
+        {% if messages.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ messages.previous_page_number }}{% if search %}&search={{ search }}{% endif %}">Previous</a></li>{% endif %}
+        {% if messages.has_next %}<li class="page-item"><a class="page-link" href="?page={{ messages.next_page_number }}{% if search %}&search={{ search }}{% endif %}">Next</a></li>{% endif %}
+      </ul>
+    </div>
+    {% endif %}
+  </div>
+</div>
+<script>window.exportToPDF = function() { window.print(); };</script>
+{% endblock content %}

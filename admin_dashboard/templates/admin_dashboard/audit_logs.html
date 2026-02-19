@@ -1,0 +1,145 @@
+{% extends "admin_dashboard/base.html" %}
+{% block title %}Audit Logs{% endblock title %}
+{% block page_title %}Audit Logs{% endblock page_title %}
+{% block content %}
+<div class="fade-in">
+  <form method="get" action="{% url 'admin_dashboard:audit_logs' %}" class="card mb-4">
+    <div class="card-header"><span class="card-title">Filters</span></div>
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-12 col-md-2">
+          <label class="form-label small text-secondary">Action type</label>
+          <select name="action_type" class="form-select">
+            <option value="">All</option>
+            <option value="create" {% if action_type == 'create' %}selected{% endif %}>Create</option>
+            <option value="update" {% if action_type == 'update' %}selected{% endif %}>Update</option>
+            <option value="delete" {% if action_type == 'delete' %}selected{% endif %}>Delete</option>
+            <option value="approve" {% if action_type == 'approve' %}selected{% endif %}>Approve</option>
+            <option value="reject" {% if action_type == 'reject' %}selected{% endif %}>Reject</option>
+            <option value="verify" {% if action_type == 'verify' %}selected{% endif %}>Verify</option>
+          </select>
+        </div>
+        <div class="col-12 col-md-2">
+          <label class="form-label small text-secondary">Admin user</label>
+          <select name="admin_user" class="form-select">
+            <option value="">All</option>
+            {% for u in admin_users %}
+            <option value="{{ u.id }}" {% if admin_user_id == u.id %}selected{% endif %}>{{ u.email }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-12 col-md-2 d-flex align-items-end">
+          <button type="submit" class="btn btn-primary">Apply</button>
+        </div>
+        <div class="col-12 col-md-2 d-flex align-items-end">
+          <a href="{% url 'admin_dashboard:export_csv' 'audit' %}" class="btn btn-secondary">Export CSV</a>
+        </div>
+      </div>
+    </div>
+  </form>
+
+  <div class="metrics-grid mb-4">
+    <div class="metric-card">
+      <div class="metric-icon blue"><i class="bi bi-list-ul"></i></div>
+      <div class="metric-value">{{ logs.paginator.count|default:0 }}</div>
+      <div class="metric-label">Total Events</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-icon green"><i class="bi bi-check-circle"></i></div>
+      <div class="metric-value" id="audit-success-count">—</div>
+      <div class="metric-label">Success</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-icon red"><i class="bi bi-x-circle"></i></div>
+      <div class="metric-value" id="audit-failed-count">—</div>
+      <div class="metric-label">Failed</div>
+    </div>
+  </div>
+
+  <div class="card mb-4">
+    <div class="card-header"><span class="card-title">Audit log</span></div>
+    <div class="card-body p-0 overflow-auto">
+      <table class="data-table" id="audit-table">
+        <thead>
+          <tr>
+            <th>Timestamp</th>
+            <th>Admin</th>
+            <th>Action</th>
+            <th>Resource</th>
+            <th>Description</th>
+            <th>IP</th>
+            <th>Status</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for log in logs %}
+          <tr>
+            <td>{{ log.timestamp|date:"M d, Y H:i" }}</td>
+            <td>{% if log.admin_user %}{{ log.admin_user.email }}{% else %}—{% endif %}</td>
+            <td><span class="badge badge-primary">{{ log.action_type }}</span></td>
+            <td>{{ log.target_type }} #{{ log.target_id }}</td>
+            <td>{{ log.description|truncatewords:12 }}</td>
+            <td>{{ log.ip_address|default:"—" }}</td>
+            <td><span class="badge {% if log.status == 'success' %}badge-success{% else %}badge-danger{% endif %}">{{ log.status }}</span></td>
+            <td><button type="button" class="btn btn-sm btn-secondary" onclick="this.nextElementSibling.classList.toggle('d-none')">Details</button><div class="d-none small mt-2">{{ log.description }} {% if log.user_agent %}<br />{{ log.user_agent|truncatewords:20 }}{% endif %}</div></td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="8" class="text-center text-secondary py-4">No audit logs.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if logs.has_other_pages %}
+    <div class="card-footer d-flex justify-content-between align-items-center">
+      <span class="pagination-info">Page {{ logs.number }} of {{ logs.paginator.num_pages }}</span>
+      <ul class="pagination mb-0">
+        {% if logs.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ logs.previous_page_number }}{% if action_type %}&action_type={{ action_type }}{% endif %}{% if admin_user %}&admin_user={{ admin_user }}{% endif %}">Previous</a></li>{% endif %}
+        {% if logs.has_next %}<li class="page-item"><a class="page-link" href="?page={{ logs.next_page_number }}{% if action_type %}&action_type={{ action_type }}{% endif %}{% if admin_user %}&admin_user={{ admin_user }}{% endif %}">Next</a></li>{% endif %}
+      </ul>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="charts-grid">
+    <div class="chart-container">
+      <div class="chart-header"><span class="chart-title">Action type distribution</span></div>
+      <div class="chart-wrapper"><canvas id="auditActionChart"></canvas></div>
+    </div>
+    <div class="chart-container">
+      <div class="chart-header"><span class="chart-title">Activity timeline</span></div>
+      <div class="chart-wrapper"><canvas id="auditTimelineChart"></canvas></div>
+    </div>
+  </div>
+</div>
+<script>
+(function() {
+  var logs = [{% for log in logs %}{"action_type": "{{ log.action_type }}", "status": "{{ log.status }}", "timestamp": "{{ log.timestamp|date:'Y-m-d' }}"}{% if not forloop.last %},{% endif %}{% endfor %}];
+  var successCount = 0, failedCount = 0;
+  logs.forEach(function(l) { if (l.status === "success") successCount++; else failedCount++; });
+  document.getElementById("audit-success-count").textContent = successCount;
+  document.getElementById("audit-failed-count").textContent = failedCount;
+  var actionCounts = {};
+  logs.forEach(function(l) { actionCounts[l.action_type] = (actionCounts[l.action_type] || 0) + 1; });
+  var colors = window.chartColors || { text: "#64748b", colors: ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6"] };
+  if (document.getElementById("auditActionChart")) {
+    new Chart(document.getElementById("auditActionChart"), {
+      type: "pie",
+      data: { labels: Object.keys(actionCounts), datasets: [{ data: Object.values(actionCounts), backgroundColor: colors.colors }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom", labels: { color: colors.text } } } }
+    });
+  }
+  var dateCounts = {};
+  logs.forEach(function(l) { dateCounts[l.timestamp] = (dateCounts[l.timestamp] || 0) + 1; });
+  var sortedDates = Object.keys(dateCounts).sort();
+  if (document.getElementById("auditTimelineChart")) {
+    new Chart(document.getElementById("auditTimelineChart"), {
+      type: "bar",
+      data: { labels: sortedDates, datasets: [{ label: "Events", data: sortedDates.map(function(d) { return dateCounts[d]; }), backgroundColor: colors.colors[0], borderRadius: 6 }] },
+      options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+    });
+  }
+  window.exportToPDF = function() { window.location.href = "{% url 'admin_dashboard:export_csv' 'audit' %}"; };
+})();
+</script>
+{% endblock content %}

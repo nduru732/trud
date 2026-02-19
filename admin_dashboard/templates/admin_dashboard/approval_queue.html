@@ -1,0 +1,191 @@
+{% extends "admin_dashboard/base.html" %}
+{% block title %}Approval Queue{% endblock title %}
+{% block page_title %}Pending Approvals{% endblock page_title %}
+{% block content %}
+<div class="fade-in">
+  <ul class="nav nav-tabs mb-4" style="border-color:var(--border)">
+    <li class="nav-item">
+      <a class="nav-link active" data-bs-toggle="tab" href="#tab-listings" style="color:var(--text-primary)">Pending Listings</a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link" data-bs-toggle="tab" href="#tab-reported" style="color:var(--text-secondary)">Reported Content</a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link" data-bs-toggle="tab" href="#tab-verifications" style="color:var(--text-secondary)">User Verifications</a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link" data-bs-toggle="tab" href="#tab-flagged" style="color:var(--text-secondary)">Flagged Comments</a>
+    </li>
+  </ul>
+
+  <div class="metrics-grid mb-4">
+    <div class="metric-card">
+      <div class="metric-icon orange"><i class="bi bi-clock"></i></div>
+      <div class="metric-value">{{ pending_listings|length }}</div>
+      <div class="metric-label">Total Pending</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-icon blue"><i class="bi bi-hourglass-split"></i></div>
+      <div class="metric-value" id="awaiting-24h">—</div>
+      <div class="metric-label">Awaiting &gt; 24h</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-icon green"><i class="bi bi-check2"></i></div>
+      <div class="metric-value">—</div>
+      <div class="metric-label">Reviewed Today</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-icon purple"><i class="bi bi-speedometer2"></i></div>
+      <div class="metric-value">—</div>
+      <div class="metric-label">Avg Review Time</div>
+    </div>
+  </div>
+
+  <div class="tab-content">
+    <div class="tab-pane fade show active" id="tab-listings">
+      <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center flex-wrap">
+          <span class="card-title">Pending Listings</span>
+          <button type="button" class="btn btn-primary btn-sm" onclick="exportToPDF()"><i class="bi bi-download"></i> Export</button>
+        </div>
+        <div class="card-body p-0 overflow-auto">
+          <table class="data-table" id="queue-table">
+            <thead>
+              <tr>
+                <th><input type="checkbox" id="select-all-queue" title="Select all" /></th>
+                <th>Listing</th>
+                <th>Submitted By</th>
+                <th>Date</th>
+                <th>Priority</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for listing in pending_listings %}
+              <tr data-listing-id="{{ listing.id }}">
+                <td><input type="checkbox" class="queue-checkbox" value="{{ listing.id }}" /></td>
+                <td>
+                  <a href="#" onclick="openReviewModal({{ listing.id }}, '{{ listing.title|escapejs }}', '{{ listing.description|truncatewords:20|escapejs }}'); return false;">{{ listing.title|truncatewords:8 }}</a>
+                  <span class="badge badge-info ms-1">{{ listing.get_listing_type_display|default:listing.listing_type }}</span>
+                </td>
+                <td><a href="{% url 'admin_dashboard:user_detail' listing.owner.id %}">{% firstof listing.owner.name listing.owner.email %}</a></td>
+                <td>{{ listing.created_at|date:"M d, Y H:i" }}</td>
+                <td><span class="badge badge-warning">Normal</span></td>
+                <td>
+                  <button type="button" class="btn btn-sm btn-success" onclick="approveListing({{ listing.id }})">Approve</button>
+                  <button type="button" class="btn btn-sm btn-danger" onclick="rejectListing({{ listing.id }})">Reject</button>
+                  <a href="{% url 'admin_dashboard:listing_detail' listing.id %}" class="btn btn-sm btn-secondary">View</a>
+                </td>
+              </tr>
+              {% empty %}
+              <tr><td colspan="6" class="text-center text-secondary py-4">No pending listings.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="tab-pane fade" id="tab-reported">
+      <div class="card">
+        <div class="card-body text-center text-secondary py-5">
+          <i class="bi bi-shield-exclamation" style="font-size:3rem"></i>
+          <p class="mt-2 mb-0">No reported content. Reports will appear here.</p>
+        </div>
+      </div>
+    </div>
+    <div class="tab-pane fade" id="tab-verifications">
+      <div class="card">
+        <div class="card-body text-center text-secondary py-5">
+          <i class="bi bi-person-check" style="font-size:3rem"></i>
+          <p class="mt-2 mb-0">User verification queue. Use the <a href="{% url 'admin_dashboard:users' %}">Users</a> page to verify.</p>
+        </div>
+      </div>
+    </div>
+    <div class="tab-pane fade" id="tab-flagged">
+      <div class="card">
+        <div class="card-body text-center text-secondary py-5">
+          <i class="bi bi-chat-quote" style="font-size:3rem"></i>
+          <p class="mt-2 mb-0">Flagged comments will appear here.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="reviewModal" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content" style="background:var(--bg-secondary);border:1px solid var(--border)">
+      <div class="modal-header" style="border-color:var(--border)">
+        <h5 class="modal-title" id="reviewModalTitle">Quick Review</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <p id="reviewModalContent" class="text-secondary"></p>
+        <hr style="border-color:var(--border)" />
+        <label class="form-label">Notes (optional)</label>
+        <textarea id="reviewModalNotes" class="form-control" rows="2"></textarea>
+      </div>
+      <div class="modal-footer" style="border-color:var(--border)">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-danger" id="reviewModalRejectBtn">Reject</button>
+        <button type="button" class="btn btn-success" id="reviewModalApproveBtn">Approve</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  var reviewListingId = null;
+  document.getElementById("select-all-queue").addEventListener("change", function() {
+    document.querySelectorAll(".queue-checkbox").forEach(function(cb) { cb.checked = this.checked; }.bind(this));
+  });
+  window.openReviewModal = function(id, title, content) {
+    reviewListingId = id;
+    document.getElementById("reviewModalTitle").textContent = title;
+    document.getElementById("reviewModalContent").textContent = content;
+    document.getElementById("reviewModalNotes").value = "";
+    new bootstrap.Modal(document.getElementById("reviewModal")).show();
+  };
+  document.getElementById("reviewModalApproveBtn").addEventListener("click", function() {
+    if (!reviewListingId) return;
+    approveListing(reviewListingId);
+    bootstrap.Modal.getInstance(document.getElementById("reviewModal")).hide();
+  });
+  document.getElementById("reviewModalRejectBtn").addEventListener("click", function() {
+    if (!reviewListingId) return;
+    var notes = document.getElementById("reviewModalNotes").value || "No reason provided";
+    var fd = new FormData();
+    fd.append("reason", notes);
+    fd.append("csrfmiddlewaretoken", getCookie("csrftoken"));
+    fetch("/admin-dashboard/listings/" + reviewListingId + "/reject/", { method: "POST", body: fd })
+      .then(function(r) { return r.json(); })
+      .then(function(data) { if (data.success) window.location.reload(); else alert(data.message || "Failed"); });
+    bootstrap.Modal.getInstance(document.getElementById("reviewModal")).hide();
+  });
+  window.approveListing = function(id) {
+    fetch("/admin-dashboard/listings/" + id + "/approve/", { method: "POST", headers: { "X-CSRFToken": getCookie("csrftoken"), "Content-Type": "application/json" }, body: "{}" })
+      .then(function(r) { return r.json(); })
+      .then(function(data) { if (data.success) window.location.reload(); else alert(data.message || "Failed"); });
+  };
+  window.rejectListing = function(id) {
+    var reason = prompt("Reason for rejection (optional):") || "No reason provided";
+    var fd = new FormData();
+    fd.append("reason", reason);
+    fd.append("csrfmiddlewaretoken", getCookie("csrftoken"));
+    fetch("/admin-dashboard/listings/" + id + "/reject/", { method: "POST", body: fd })
+      .then(function(r) { return r.json(); })
+      .then(function(data) { if (data.success) window.location.reload(); else alert(data.message || "Failed"); });
+  };
+  var pending = {{ pending_listings|length }};
+  var now = new Date();
+  var count24 = 0;
+  document.querySelectorAll("#queue-table tbody tr[data-listing-id]").forEach(function(tr) {
+    var dateStr = tr.querySelector("td:nth-child(4)").textContent;
+    if (dateStr && now - new Date(dateStr) > 24 * 60 * 60 * 1000) count24++;
+  });
+  document.getElementById("awaiting-24h").textContent = count24;
+  window.exportToPDF = function() { window.print(); };
+})();
+</script>
+{% endblock content %}

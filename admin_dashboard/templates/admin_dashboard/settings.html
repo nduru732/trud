@@ -1,0 +1,93 @@
+{% extends "admin_dashboard/base.html" %}
+{% block title %}Settings{% endblock title %}
+{% block page_title %}Platform Settings{% endblock page_title %}
+{% block content %}
+<div class="fade-in">
+  <ul class="nav nav-tabs mb-4" style="border-color:var(--border)">
+    <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#tab-general" style="color:var(--text-primary)">General</a></li>
+    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-listing" style="color:var(--text-secondary)">Listing</a></li>
+    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-user" style="color:var(--text-secondary)">User</a></li>
+    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-notification" style="color:var(--text-secondary)">Notification</a></li>
+    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-security" style="color:var(--text-secondary)">Security</a></li>
+    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-api" style="color:var(--text-secondary)">API</a></li>
+    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-backup" style="color:var(--text-secondary)">Backup & Maintenance</a></li>
+    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-appearance" style="color:var(--text-secondary)">Appearance</a></li>
+  </ul>
+
+  <div class="tab-content">
+    <div class="tab-pane fade show active" id="tab-general">
+      <div class="card">
+        <div class="card-header"><span class="card-title">General Settings</span></div>
+        <div class="card-body">
+          <form id="settings-general-form">
+            {% csrf_token %}
+            <div class="mb-3">
+              <label class="form-label">Site name</label>
+              <input type="text" name="site_name" class="form-control" value="{{ site_settings.site_name }}" />
+            </div>
+            <div class="mb-3">
+              <label class="form-label">Site logo</label>
+              {% if site_settings.site_logo %}<p class="small text-secondary">Current: <img src="{{ site_settings.site_logo.url }}" alt="" style="max-height:40px" /></p>{% endif %}
+              <input type="file" name="site_logo" class="form-control" accept="image/*" />
+            </div>
+            <div class="mb-3">
+              <label class="form-label">Phone visibility (global)</label>
+              <select name="phone_visibility_global" class="form-select">
+                <option value="always" {% if site_settings.phone_visibility_global == 'always' %}selected{% endif %}>Display always</option>
+                <option value="authenticated" {% if site_settings.phone_visibility_global == 'authenticated' %}selected{% endif %}>Authenticated only</option>
+                <option value="hidden" {% if site_settings.phone_visibility_global == 'hidden' %}selected{% endif %}>Hide completely</option>
+              </select>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">Delete account delay (days)</label>
+              <input type="number" name="delete_account_days" class="form-control" value="{{ site_settings.delete_account_days }}" min="1" max="90" />
+            </div>
+            <button type="submit" class="btn btn-primary">Save</button>
+          </form>
+        </div>
+      </div>
+    </div>
+    <div class="tab-pane fade" id="tab-listing">
+      <div class="card"><div class="card-body text-secondary">Listing-specific settings (e.g. default approval, categories). Configure in Django Admin if needed.</div></div>
+    </div>
+    <div class="tab-pane fade" id="tab-user">
+      <div class="card"><div class="card-body text-secondary">User registration, verification, and profile settings. Use Django Admin for user options.</div></div>
+    </div>
+    <div class="tab-pane fade" id="tab-notification">
+      <div class="card"><div class="card-body text-secondary">Email templates and notification preferences. Extend as needed.</div></div>
+    </div>
+    <div class="tab-pane fade" id="tab-security">
+      <div class="card"><div class="card-body text-secondary">Security and rate limits. Configure in Django settings.</div></div>
+    </div>
+    <div class="tab-pane fade" id="tab-api">
+      <div class="card"><div class="card-body text-secondary">API keys and endpoints. Use environment variables or Django Admin.</div></div>
+    </div>
+    <div class="tab-pane fade" id="tab-backup">
+      <div class="card">
+        <div class="card-header"><span class="card-title">Maintenance</span></div>
+        <div class="card-body">
+          <p class="small text-secondary mb-3">Cache clear, reindex, and system status are typically done via management commands or Django Admin.</p>
+          <a href="/admin/" class="btn btn-secondary">Open Django Admin</a>
+        </div>
+      </div>
+    </div>
+    <div class="tab-pane fade" id="tab-appearance">
+      <div class="card"><div class="card-body text-secondary">Theme and branding. Use the theme toggle in the header for light/dark.</div></div>
+    </div>
+  </div>
+</div>
+<script>
+(function() {
+  document.getElementById("settings-general-form").addEventListener("submit", function(e) {
+    e.preventDefault();
+    var form = e.target;
+    var fd = new FormData(form);
+    fetch("{% url 'admin_dashboard:settings' %}", { method: "POST", body: fd, headers: { "X-CSRFToken": getCookie("csrftoken") } })
+      .then(function(r) { return r.json(); })
+      .then(function(data) { if (data.success) { alert("Saved."); window.location.reload(); } else alert(data.error || "Failed"); })
+      .catch(function() { alert("Request failed"); });
+  });
+  window.exportToPDF = function() { alert("Export not applicable for settings."); };
+})();
+</script>
+{% endblock content %}

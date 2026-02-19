@@ -1,0 +1,60 @@
+{% extends "admin_dashboard/base.html" %}
+{% block title %}Search Queries{% endblock title %}
+{% block page_title %}Search Queries{% endblock page_title %}
+{% block content %}
+<div class="fade-in">
+  <form method="get" action="{% url 'admin_dashboard:search_queries' %}" class="card mb-4">
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-12 col-md-4">
+          <input type="text" name="search" class="form-control" placeholder="Search query or location..." value="{{ search }}" />
+        </div>
+        <div class="col-12 col-md-2">
+          <button type="submit" class="btn btn-primary">Search</button>
+        </div>
+      </div>
+    </div>
+  </form>
+
+  <div class="card mb-4">
+    <div class="card-body p-0 overflow-auto">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Query</th>
+            <th>Location</th>
+            <th>House Type</th>
+            <th>Price Range</th>
+            <th>User</th>
+            <th>Timestamp</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for q in queries %}
+          <tr>
+            <td>{{ q.query|truncatechars:40 }}</td>
+            <td>{{ q.location|truncatechars:30|default:"—" }}</td>
+            <td>{{ q.house_type|default:"—" }}</td>
+            <td>{% if q.price_min or q.price_max %}{{ q.price_min|default:"—" }} - {{ q.price_max|default:"—" }}{% else %}—{% endif %}</td>
+            <td>{% if q.user %}<a href="{% url 'admin_dashboard:user_detail' q.user.id %}">{{ q.user.email }}</a>{% else %}—{% endif %}</td>
+            <td>{{ q.timestamp|date:"M d, Y H:i" }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6" class="text-center text-secondary py-4">No search queries.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if queries.has_other_pages %}
+    <div class="card-footer d-flex justify-content-between align-items-center">
+      <span class="pagination-info">Page {{ queries.number }} of {{ queries.paginator.num_pages }}</span>
+      <ul class="pagination mb-0">
+        {% if queries.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ queries.previous_page_number }}{% if search %}&search={{ search }}{% endif %}">Previous</a></li>{% endif %}
+        {% if queries.has_next %}<li class="page-item"><a class="page-link" href="?page={{ queries.next_page_number }}{% if search %}&search={{ search }}{% endif %}">Next</a></li>{% endif %}
+      </ul>
+    </div>
+    {% endif %}
+  </div>
+</div>
+<script>window.exportToPDF = function() { window.print(); };</script>
+{% endblock content %}

@@ -1,0 +1,178 @@
+{% extends "admin_dashboard/base.html" %}
+{% block title %}Memes{% endblock title %}
+{% block page_title %}Meme Management{% endblock page_title %}
+{% block content %}
+<div class="fade-in">
+  <form method="get" action="{% url 'admin_dashboard:memes' %}" class="card mb-4">
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-12 col-md-4">
+          <input type="text" name="search" class="form-control" placeholder="Search..." value="{{ search }}" />
+        </div>
+        <div class="col-12 col-md-2">
+          <select name="meme_type" class="form-select">
+            <option value="">All types</option>
+            <option value="image" {% if meme_type == 'image' %}selected{% endif %}>Image</option>
+            <option value="text" {% if meme_type == 'text' %}selected{% endif %}>Text</option>
+          </select>
+        </div>
+        <div class="col-12 col-md-2">
+          <button type="submit" class="btn btn-primary">Apply</button>
+        </div>
+      </div>
+    </div>
+  </form>
+
+  <div class="metrics-grid mb-4">
+    <div class="metric-card">
+      <div class="metric-icon blue"><i class="bi bi-emoji-laughing"></i></div>
+      <div class="metric-value">{{ total_memes }}</div>
+      <div class="metric-label">Total Memes</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-icon green"><i class="bi bi-image"></i></div>
+      <div class="metric-value">{{ image_memes }}</div>
+      <div class="metric-label">Image</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-icon orange"><i class="bi bi-type"></i></div>
+      <div class="metric-value">{{ text_memes }}</div>
+      <div class="metric-label">Text</div>
+    </div>
+  </div>
+
+  <div class="mb-3 d-flex align-items-center gap-3 flex-wrap">
+    <label class="me-3"><input type="radio" name="view-mode" value="grid" checked /> Grid</label>
+    <label class="me-3"><input type="radio" name="view-mode" value="table" /> Table</label>
+    <a href="{% url 'admin_dashboard:export_csv' 'memes' %}" class="btn btn-secondary btn-sm">Export CSV</a>
+    <div class="d-flex align-items-center gap-2">
+      <button type="button" class="btn btn-sm btn-danger" id="bulk-delete-memes-btn" disabled onclick="bulkDeleteMemes()">Delete Selected</button>
+      <span class="small text-secondary" id="memes-selected-count">0 selected</span>
+    </div>
+  </div>
+
+  <div id="memes-grid" class="row g-3">
+    {% for meme in memes %}
+    <div class="col-12 col-sm-6 col-md-4 col-lg-3">
+      <div class="card h-100">
+        <div class="card-body p-2 text-center">
+          <div class="text-start mb-1"><input type="checkbox" class="meme-checkbox" value="{{ meme.id }}" onchange="updateMemesCount()" /></div>
+          {% if meme.meme_type == 'image' and meme.image %}
+          <a href="{% url 'admin_dashboard:meme_detail' meme.id %}"><img src="{{ meme.image.url }}" alt="" class="img-fluid rounded" style="max-height:180px;object-fit:cover" /></a>
+          {% else %}
+          <a href="{% url 'admin_dashboard:meme_detail' meme.id %}" class="d-block p-3 text-start text-secondary small" style="min-height:100px">{{ meme.content|truncatewords:15|default:meme.title|default:"—" }}</a>
+          {% endif %}
+          <div class="mt-2 small text-secondary">{{ meme.user.email }} <span class="badge badge-primary">{{ meme.get_meme_type_display|default:meme.meme_type }}</span></div>
+          <div class="mt-1 small"><i class="bi bi-heart"></i> {{ meme.like_count }} &nbsp; {{ meme.created_at|date:"M d" }}</div>
+          <div class="mt-2 d-flex gap-1 justify-content-center flex-wrap">
+            <a href="{% url 'admin_dashboard:meme_detail' meme.id %}" class="btn btn-sm btn-secondary">View</a>
+            <button type="button" class="btn btn-sm btn-danger" onclick="deleteMeme({{ meme.id }})">Delete</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% empty %}
+    <div class="col-12 text-center text-secondary py-5">No memes match your filters.</div>
+    {% endfor %}
+  </div>
+
+  <div id="memes-table" class="card mb-4" style="display:none">
+    <div class="card-body p-0 overflow-auto">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th style="width:40px"><input type="checkbox" id="select-all-memes" onclick="toggleAllMemes(this)" /></th>
+            <th>Preview</th>
+            <th>Title / Content</th>
+            <th>Uploader</th>
+            <th>Type</th>
+            <th>Likes</th>
+            <th>Created</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for meme in memes %}
+          <tr>
+            <td><input type="checkbox" class="meme-checkbox" value="{{ meme.id }}" onchange="updateMemesCount()" /></td>
+            <td>{% if meme.image %}<img src="{{ meme.image.url }}" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:8px" />{% else %}—{% endif %}</td>
+            <td>{{ meme.title|default:meme.content|truncatewords:10 }}</td>
+            <td>{{ meme.user.email }}</td>
+            <td><span class="badge badge-info">{{ meme.get_meme_type_display|default:meme.meme_type }}</span></td>
+            <td>{{ meme.like_count }}</td>
+            <td>{{ meme.created_at|date:"M d, Y" }}</td>
+            <td><a href="{% url 'admin_dashboard:meme_detail' meme.id %}" class="btn btn-sm btn-secondary">View</a> <button type="button" class="btn btn-sm btn-danger" onclick="deleteMeme({{ meme.id }})">Delete</button></td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="8" class="text-center text-secondary py-4">No memes match your filters.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% if memes.has_other_pages %}
+  <div class="d-flex justify-content-between align-items-center mt-3">
+    <span class="pagination-info">Page {{ memes.number }} of {{ memes.paginator.num_pages }}</span>
+    <ul class="pagination mb-0">
+      {% if memes.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ memes.previous_page_number }}{% if search %}&search={{ search }}{% endif %}{% if meme_type %}&meme_type={{ meme_type }}{% endif %}">Previous</a></li>{% endif %}
+      {% if memes.has_next %}<li class="page-item"><a class="page-link" href="?page={{ memes.next_page_number }}{% if search %}&search={{ search }}{% endif %}{% if meme_type %}&meme_type={{ meme_type }}{% endif %}">Next</a></li>{% endif %}
+    </ul>
+  </div>
+  {% endif %}
+
+  <div class="card mt-4">
+    <div class="card-header"><span class="chart-title">Meme uploads</span></div>
+    <div class="chart-wrapper" style="height:200px"><canvas id="memesChart"></canvas></div>
+  </div>
+</div>
+<script>
+(function() {
+  document.querySelectorAll("input[name=view-mode]").forEach(function(r) {
+    r.addEventListener("change", function() {
+      var grid = document.getElementById("memes-grid");
+      var table = document.getElementById("memes-table");
+      if (this.value === "grid") { grid.style.display = ""; table.style.display = "none"; }
+      else { grid.style.display = "none"; table.style.display = "block"; }
+    });
+  });
+  window.deleteMeme = function(id) {
+    if (!confirm("Delete this meme?")) return;
+    fetch("/admin-dashboard/memes/" + id + "/delete/", { method: "POST", headers: { "X-CSRFToken": getCookie("csrftoken") } })
+      .then(function(r) { return r.json(); })
+      .then(function(data) { if (data.success) window.location.reload(); else alert("Failed"); });
+  };
+  function toggleAllMemes(btn) {
+    var cbs = document.querySelectorAll(".meme-checkbox");
+    var checked = (btn && btn.type === "checkbox") ? btn.checked : (document.querySelectorAll(".meme-checkbox:checked").length < cbs.length);
+    cbs.forEach(function(cb) { cb.checked = checked; });
+    var sa = document.getElementById("select-all-memes");
+    if (sa) sa.checked = checked;
+    updateMemesCount();
+  }
+  function updateMemesCount() {
+    var n = document.querySelectorAll(".meme-checkbox:checked").length;
+    document.getElementById("memes-selected-count").textContent = n + " selected";
+    document.getElementById("bulk-delete-memes-btn").disabled = n === 0;
+  }
+  function bulkDeleteMemes() {
+    var ids = Array.from(document.querySelectorAll(".meme-checkbox:checked")).map(function(cb) { return parseInt(cb.value, 10); });
+    if (ids.length === 0) { alert("Select at least one meme"); return; }
+    if (!confirm("Delete " + ids.length + " meme(s)? This cannot be undone.")) return;
+    fetch("/admin-dashboard/memes/bulk-action/", { method: "POST", headers: { "X-CSRFToken": getCookie("csrftoken"), "Content-Type": "application/json" }, body: JSON.stringify({ ids: ids }) })
+      .then(function(r) { return r.json(); })
+      .then(function(data) { if (data.success) { alert("Deleted " + data.count + " meme(s)."); window.location.reload(); } else alert(data.error || "Failed"); })
+      .catch(function() { alert("Request failed"); });
+  }
+  var colors = window.chartColors || { colors: ["#3b82f6"] };
+  if (document.getElementById("memesChart")) {
+    new Chart(document.getElementById("memesChart"), {
+      type: "line",
+      data: { labels: ["W1", "W2", "W3", "W4"], datasets: [{ label: "Uploads", data: [{{ total_memes }}, 0, 0, 0], borderColor: colors.colors[0], tension: 0.4 }] },
+      options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+    });
+  }
+  window.exportToPDF = function() { window.location.href = "{% url 'admin_dashboard:export_csv' 'memes' %}"; };
+})();
+</script>
+{% endblock content %}

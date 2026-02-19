@@ -1,0 +1,422 @@
+{% extends "admin_dashboard/base.html" %}
+{% block title %}Analytics{% endblock title %}
+{% block page_title %}Platform Analytics{% endblock page_title %}
+{% block content %}
+<div class="fade-in">
+  <div class="mb-4 d-flex flex-wrap align-items-center gap-2">
+    <span class="text-secondary">Compare:</span>
+    <label class="d-flex align-items-center gap-1">
+      <input type="checkbox" id="compare-previous" class="form-check-input" />
+      <span>Previous period</span>
+    </label>
+    <label class="d-flex align-items-center gap-1 ms-3">
+      <input type="checkbox" id="realtime-toggle" class="form-check-input" />
+      <span>Auto-refresh</span>
+    </label>
+  </div>
+
+  <div id="analytics-loading" class="loading" style="display: none;">
+    <div class="spinner"></div>
+    <span class="ms-2">Loading analytics...</span>
+  </div>
+
+  <div id="analytics-content">
+    <div class="metrics-grid" id="analytics-metrics">
+      <div class="metric-card">
+        <div class="metric-icon blue"><i class="bi bi-people"></i></div>
+        <div class="metric-value" id="metric-total-users">—</div>
+        <div class="metric-label">Total Users</div>
+        <div class="metric-change positive" id="userChange">—</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-icon green"><i class="bi bi-house"></i></div>
+        <div class="metric-value" id="metric-total-listings">—</div>
+        <div class="metric-label">Total Listings</div>
+        <div class="metric-change" id="listingChange">—</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-icon purple"><i class="bi bi-eye"></i></div>
+        <div class="metric-value" id="metric-total-views">—</div>
+        <div class="metric-label">Total Views</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-icon orange"><i class="bi bi-chat-dots"></i></div>
+        <div class="metric-value" id="metric-total-messages">—</div>
+        <div class="metric-label">Total Messages</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-icon blue"><i class="bi bi-percent"></i></div>
+        <div class="metric-value" id="metric-conversion">—</div>
+        <div class="metric-label">Conversion (views → messages)</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-icon green"><i class="bi bi-clock"></i></div>
+        <div class="metric-value" id="metric-session">—</div>
+        <div class="metric-label">Avg session (placeholder)</div>
+      </div>
+    </div>
+
+    <div class="charts-grid mb-4">
+      <div class="chart-container">
+        <div class="chart-header">
+          <span class="chart-title">User Growth</span>
+        </div>
+        <div class="chart-wrapper">
+          <canvas id="userGrowthChart"></canvas>
+        </div>
+      </div>
+      <div class="chart-container">
+        <div class="chart-header">
+          <span class="chart-title">Listing Activity (Created vs Approved)</span>
+        </div>
+        <div class="chart-wrapper">
+          <canvas id="listingActivityChart"></canvas>
+        </div>
+      </div>
+      <div class="chart-container full-width-chart">
+        <div class="chart-header">
+          <span class="chart-title">Engagement (Views, Likes, Messages)</span>
+        </div>
+        <div class="chart-wrapper">
+          <canvas id="engagementChart"></canvas>
+        </div>
+      </div>
+      <div class="chart-container">
+        <div class="chart-header">
+          <span class="chart-title">Top Locations</span>
+        </div>
+        <div class="chart-wrapper">
+          <canvas id="geoChart"></canvas>
+        </div>
+      </div>
+      <div class="chart-container">
+        <div class="chart-header">
+          <span class="chart-title">Device Breakdown</span>
+        </div>
+        <div class="chart-wrapper">
+          <canvas id="deviceChart"></canvas>
+        </div>
+      </div>
+      <div class="chart-container">
+        <div class="chart-header">
+          <span class="chart-title">Traffic Sources</span>
+        </div>
+        <div class="chart-wrapper">
+          <canvas id="trafficChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="chart-container mb-4">
+      <div class="chart-header">
+        <span class="chart-title">Listing Categories</span>
+      </div>
+      <div class="chart-wrapper">
+        <canvas id="categoriesChart"></canvas>
+      </div>
+    </div>
+
+    <div class="card mb-4">
+      <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <span class="card-title">Detailed Analytics</span>
+        <div class="d-flex gap-2">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="exportTableCSV()">Export CSV</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="exportToPDF()">Export</button>
+        </div>
+      </div>
+      <div class="card-body overflow-auto">
+        <table class="data-table" id="analytics-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>New Users</th>
+              <th>Active Users</th>
+              <th>New Listings</th>
+              <th>Total Views</th>
+              <th>Total Likes</th>
+              <th>Messages</th>
+              <th>Conversion %</th>
+            </tr>
+          </thead>
+          <tbody id="analytics-table-body">
+            <tr><td colspan="8" class="text-center text-secondary">Loading...</td></tr>
+          </tbody>
+        </table>
+        <div class="pagination-wrapper mt-3">
+          <span class="pagination-info" id="analytics-pagination-info">—</span>
+          <ul class="pagination mb-0" id="analytics-pagination"></ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const timeframe = new URLSearchParams(window.location.search).get("timeframe") || "1w";
+  let analyticsData = {};
+  let userGrowthChart, listingActivityChart, engagementChart, geoChart, deviceChart, trafficChart, categoriesChart;
+
+  function getChartOptions(colors) {
+    return {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: true, labels: { color: colors.text } },
+        tooltip: {
+          backgroundColor: colors.text === "#94a3b8" ? "#1e293b" : "#ffffff",
+          titleColor: colors.text === "#94a3b8" ? "#f8fafc" : "#0f172a",
+          bodyColor: colors.text === "#94a3b8" ? "#cbd5e1" : "#475569",
+          borderColor: colors.grid,
+          borderWidth: 1,
+          padding: 12,
+          cornerRadius: 8
+        }
+      },
+      scales: {
+        x: { grid: { color: colors.grid }, ticks: { color: colors.text } },
+        y: { grid: { color: colors.grid }, ticks: { color: colors.text }, beginAtZero: true }
+      }
+    };
+  }
+
+  async function loadAnalytics() {
+    const loading = document.getElementById("analytics-loading");
+    const content = document.getElementById("analytics-content");
+    loading.style.display = "flex";
+    content.style.opacity = "0.5";
+    try {
+      const r = await fetchWithRetry("/admin-dashboard/api/metrics/?timeframe=" + encodeURIComponent(timeframe));
+      analyticsData = await r.json();
+      renderMetrics(analyticsData);
+      initCharts(analyticsData);
+      renderTable(analyticsData);
+    } catch (e) {
+      console.error("Analytics load failed", e);
+      document.getElementById("analytics-table-body").innerHTML = "<tr><td colspan=\"8\" class=\"text-center text-danger\">Failed to load. Retry later.</td></tr>";
+    } finally {
+      loading.style.display = "none";
+      content.style.opacity = "1";
+    }
+  }
+
+  function renderMetrics(data) {
+    const tu = data.total_users;
+    if (tu) {
+      document.getElementById("metric-total-users").textContent = tu.total != null ? tu.total : (tu.in_period != null ? tu.in_period : "—");
+      const changeEl = document.getElementById("userChange");
+      if (tu.change_percent != null) {
+        changeEl.textContent = (tu.change_percent >= 0 ? "↑ " : "↓ ") + Math.abs(tu.change_percent) + "%";
+        changeEl.className = "metric-change " + (tu.change_percent >= 0 ? "positive" : "negative");
+      }
+    }
+    const al = data.active_listings;
+    if (al) {
+      document.getElementById("metric-total-listings").textContent = al.total != null ? al.total : "—";
+      const listingChange = document.getElementById("listingChange");
+      if (al.created_in_period != null) {
+        listingChange.textContent = "↑ " + al.created_in_period + " new";
+        listingChange.className = "metric-change positive";
+      }
+    }
+    const eng = data.engagement_over_time;
+    let totalViews = 0, totalLikes = 0, totalMessages = 0;
+    if (eng && eng.views) eng.views.forEach(function(v) { totalViews += v; });
+    if (eng && eng.likes) eng.likes.forEach(function(v) { totalLikes += v; });
+    if (eng && eng.messages) eng.messages.forEach(function(v) { totalMessages += v; });
+    document.getElementById("metric-total-views").textContent = totalViews || "—";
+    document.getElementById("metric-total-messages").textContent = totalMessages || "—";
+    const conv = totalViews ? ((totalMessages / totalViews) * 100).toFixed(1) : "—";
+    document.getElementById("metric-conversion").textContent = conv + (conv !== "—" ? "%" : "");
+    document.getElementById("metric-session").textContent = "—";
+  }
+
+  function initCharts(data) {
+    const colors = window.chartColors || { text: "#64748b", grid: "#e2e8f0", colors: ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#06b6d4"] };
+
+    const ug = data.user_growth || { labels: [], data: [] };
+    if (userGrowthChart) userGrowthChart.destroy();
+    userGrowthChart = new Chart(document.getElementById("userGrowthChart"), {
+      type: "line",
+      data: {
+        labels: ug.labels || [],
+        datasets: [{ label: "New Users", data: ug.data || [], borderColor: colors.colors[0], backgroundColor: colors.colors[0] + "20", fill: true, tension: 0.4, pointRadius: 4 }]
+      },
+      options: getChartOptions(colors)
+    });
+
+    const la = data.listing_activity || { labels: [], created: [], approved: [] };
+    if (listingActivityChart) listingActivityChart.destroy();
+    listingActivityChart = new Chart(document.getElementById("listingActivityChart"), {
+      type: "bar",
+      data: {
+        labels: la.labels || [],
+        datasets: [
+          { label: "Created", data: la.created || [], backgroundColor: colors.colors[0], borderRadius: 6 },
+          { label: "Approved", data: la.approved || [], backgroundColor: colors.colors[1], borderRadius: 6 }
+        ]
+      },
+      options: { ...getChartOptions(colors), plugins: { ...getChartOptions(colors).plugins, legend: { position: "top" } } }
+    });
+
+    const eo = data.engagement_over_time || { labels: [], views: [], likes: [], messages: [] };
+    if (engagementChart) engagementChart.destroy();
+    engagementChart = new Chart(document.getElementById("engagementChart"), {
+      type: "line",
+      data: {
+        labels: eo.labels || [],
+        datasets: [
+          { label: "Views", data: eo.views || [], borderColor: colors.colors[0], backgroundColor: "transparent", tension: 0.4, pointRadius: 4 },
+          { label: "Likes", data: eo.likes || [], borderColor: colors.colors[1], backgroundColor: "transparent", tension: 0.4, pointRadius: 4 },
+          { label: "Messages", data: eo.messages || [], borderColor: colors.colors[2], backgroundColor: "transparent", tension: 0.4, pointRadius: 4 }
+        ]
+      },
+      options: getChartOptions(colors)
+    });
+
+    const geoLabels = data.geographic_labels || ["Nairobi", "Mombasa", "Kisumu", "Nakuru", "Other"];
+    const geoValues = data.geographic_data || [40, 25, 15, 10, 10];
+    if (geoChart) geoChart.destroy();
+    geoChart = new Chart(document.getElementById("geoChart"), {
+      type: "bar",
+      data: { labels: geoLabels, datasets: [{ label: "Listings", data: geoValues, backgroundColor: colors.colors }] },
+      options: { ...getChartOptions(colors), indexAxis: "y" }
+    });
+
+    if (deviceChart) deviceChart.destroy();
+    deviceChart = new Chart(document.getElementById("deviceChart"), {
+      type: "pie",
+      data: {
+        labels: ["Mobile", "Desktop", "Tablet"],
+        datasets: [{ data: data.device_breakdown || [60, 35, 5], backgroundColor: [colors.colors[0], colors.colors[1], colors.colors[2]] }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom", labels: { color: colors.text } } } }
+    });
+
+    if (trafficChart) trafficChart.destroy();
+    trafficChart = new Chart(document.getElementById("trafficChart"), {
+      type: "doughnut",
+      data: {
+        labels: ["Direct", "Social", "Search", "Referral"],
+        datasets: [{ data: data.traffic_sources || [45, 25, 20, 10], backgroundColor: colors.colors }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom", labels: { color: colors.text } } } }
+    });
+
+    const catLabels = data.categories_labels || ["House", "Apartment", "Condo", "Land", "Commercial"];
+    const catData = data.categories_data || [30, 25, 20, 15, 10];
+    if (categoriesChart) categoriesChart.destroy();
+    categoriesChart = new Chart(document.getElementById("categoriesChart"), {
+      type: "bar",
+      data: { labels: catLabels, datasets: [{ label: "Listings", data: catData, backgroundColor: colors.colors[0], borderRadius: 6 }] },
+      options: { ...getChartOptions(colors), indexAxis: "y" }
+    });
+  }
+
+  function renderTable(data) {
+    const eo = data.engagement_over_time || {};
+    const labels = eo.labels || [];
+    const tbody = document.getElementById("analytics-table-body");
+    if (!labels.length) {
+      tbody.innerHTML = "<tr><td colspan=\"8\" class=\"text-center text-secondary\">No detailed data for this period.</td></tr>";
+      document.getElementById("analytics-pagination-info").textContent = "0 rows";
+      return;
+    }
+    const views = eo.views || [];
+    const likes = eo.likes || [];
+    const messages = eo.messages || [];
+    const ug = data.user_growth || {};
+    const userData = (ug.data || []);
+    const la = data.listing_activity || {};
+    const created = la.created || [];
+    let rows = "";
+    for (let i = 0; i < labels.length; i++) {
+      const v = views[i] || 0;
+      const m = messages[i] || 0;
+      const conv = v ? ((m / v) * 100).toFixed(1) : "0";
+      rows += "<tr><td>" + labels[i] + "</td><td>" + (userData[i] || "—") + "</td><td>—</td><td>" + (created[i] || "—") + "</td><td>" + v + "</td><td>" + (likes[i] || 0) + "</td><td>" + m + "</td><td>" + conv + "%</td></tr>";
+    }
+    tbody.innerHTML = rows;
+    document.getElementById("analytics-pagination-info").textContent = labels.length + " row(s)";
+  }
+
+  function exportTableCSV() {
+    const table = document.getElementById("analytics-table");
+    const rows = table.querySelectorAll("tbody tr");
+    let csv = "Date,New Users,Active Users,New Listings,Total Views,Total Likes,Messages,Conversion %\n";
+    rows.forEach(function(tr) {
+      const cells = tr.querySelectorAll("td");
+      if (cells.length >= 8) csv += Array.from(cells).map(function(td) { return '"' + td.textContent.trim().replace(/"/g, '""') + '"'; }).join(",") + "\n";
+    });
+    const a = document.createElement("a");
+    a.href = "data:text/csv;charset=utf-8," + encodeURIComponent(csv);
+    a.download = "househunt-analytics-" + (new Date().toISOString().slice(0, 10)) + ".csv";
+    a.click();
+  }
+
+  window.exportToPDF = async function() {
+    showLoading("Generating PDF...");
+    try {
+      const charts = document.querySelectorAll("#analytics-content canvas");
+      const chartImages = [];
+      for (let i = 0; i < charts.length; i++) {
+        chartImages.push(charts[i].toDataURL("image/png"));
+      }
+      const tableRows = [];
+      document.querySelectorAll("#analytics-table-body tr").forEach(function(tr) {
+        const tds = tr.querySelectorAll("td");
+        if (tds.length) tableRows.push(Array.from(tds).map(function(td) { return td.textContent.trim(); }));
+      });
+      const sel = document.getElementById("timeframe-selector");
+      const response = await fetch("/admin-dashboard/export/pdf/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": getCookie("csrftoken") },
+        body: JSON.stringify({
+          page: "analytics",
+          timeframe: sel ? sel.value : "1w",
+          charts: chartImages,
+          tableData: tableRows,
+          metrics: analyticsData,
+          theme: document.documentElement.getAttribute("data-theme"),
+          timestamp: new Date().toISOString()
+        })
+      });
+      if (!response.ok) throw new Error("Export failed");
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "househunt-analytics-" + new Date().toISOString().slice(0, 10) + ".pdf";
+      a.click();
+      window.URL.revokeObjectURL(url);
+    } catch (e) {
+      try {
+        const r = await fetch("/admin-dashboard/export/pdf/?timeframe=" + (document.getElementById("timeframe-selector").value || "1w"));
+        if (r.ok) {
+          const blob = await r.blob();
+          const url = window.URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "househunt-analytics-" + new Date().toISOString().slice(0, 10) + ".pdf";
+          a.click();
+          window.URL.revokeObjectURL(url);
+        } else throw e;
+      } catch (e2) {
+        alert("PDF export failed. Try Export PDF from the dashboard or install reportlab.");
+      }
+    } finally {
+      hideLoading();
+    }
+  };
+
+  window.addEventListener("themeChange", function(e) {
+    const c = e.detail.colors;
+    if (userGrowthChart) { userGrowthChart.options.scales.x.ticks.color = c.text; userGrowthChart.options.scales.y.ticks.color = c.text; userGrowthChart.update(); }
+    if (listingActivityChart) { listingActivityChart.options.scales.x.ticks.color = c.text; listingActivityChart.options.scales.y.ticks.color = c.text; listingActivityChart.update(); }
+    if (engagementChart) { engagementChart.options.scales.x.ticks.color = c.text; engagementChart.options.scales.y.ticks.color = c.text; engagementChart.update(); }
+  });
+
+  document.addEventListener("DOMContentLoaded", loadAnalytics);
+})();
+</script>
+{% endblock content %}

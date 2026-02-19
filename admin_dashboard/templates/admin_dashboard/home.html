@@ -1,0 +1,246 @@
+{% extends "admin_dashboard/base.html" %}
+{% block title %}Dashboard{% endblock title %}
+{% block page_title %}Dashboard Overview{% endblock page_title %}
+{% block content %}
+<div class="fade-in">
+  <div class="mb-4">
+    <h4 style="font-weight: 600; color: var(--text-primary)">
+      Good {{ greeting }}, {% firstof user.name user.email %}!
+    </h4>
+    <p style="color: var(--text-secondary); margin: 0">
+      {{ current_date }} — Here's what's happening on your platform today.
+    </p>
+    {% if pending_listings > 0 %}
+    <p class="mt-2 mb-0">
+      <span class="badge badge-warning"
+        ><i class="bi bi-exclamation-circle"></i> {{ pending_listings }} item(s)
+        pending approval</span
+      >
+      <a
+        href="{% url 'admin_dashboard:approval_queue' %}"
+        class="btn btn-sm btn-primary ms-2"
+        >Review now</a
+      >
+    </p>
+    {% endif %}
+  </div>
+
+  <div class="d-flex flex-wrap gap-2 mb-4">
+    <a
+      href="{% url 'admin_dashboard:approval_queue' %}"
+      class="btn btn-primary"
+    >
+      <i class="bi bi-clock-history"></i> Approvals {% if pending_listings %}({{
+      pending_listings }}){% endif %}
+    </a>
+    <a
+      href="{% url 'admin_dashboard:export_pdf' %}?timeframe={{ request.GET.timeframe|default:'1w' }}"
+      class="btn btn-secondary"
+      target="_blank"
+    >
+      <i class="bi bi-file-pdf"></i> Export PDF Report
+    </a>
+    <a href="{% url 'admin_dashboard:users' %}" class="btn btn-secondary"
+      ><i class="bi bi-people"></i> Users</a
+    >
+    <a href="{% url 'admin_dashboard:listings' %}" class="btn btn-secondary"
+      ><i class="bi bi-house"></i> Listings</a
+    >
+    <a href="{% url 'admin_dashboard:analytics' %}" class="btn btn-secondary"
+      ><i class="bi bi-graph-up"></i> Analytics</a
+    >
+  </div>
+
+  <div class="metrics-grid">
+    <a
+      href="{% url 'admin_dashboard:users' %}?timeframe={{ request.GET.timeframe|default:'1w' }}"
+      class="metric-card text-decoration-none"
+      style="color: inherit"
+    >
+      <div class="metric-icon blue"><i class="bi bi-people"></i></div>
+      <div class="metric-value">{{ total_users }}</div>
+      <div class="metric-label">Total Users</div>
+      <div class="metric-change positive" id="userChange">
+        <i class="bi bi-arrow-up"></i> Loading...
+      </div>
+    </a>
+
+    <a
+      href="{% url 'admin_dashboard:listings' %}?status=active"
+      class="metric-card text-decoration-none"
+      style="color: inherit"
+    >
+      <div class="metric-icon green"><i class="bi bi-house"></i></div>
+      <div class="metric-value">{{ active_listings }}</div>
+      <div class="metric-label">Active Listings</div>
+      <div class="metric-change positive" id="listingChange">
+        <i class="bi bi-arrow-up"></i> Loading...
+      </div>
+    </a>
+
+    <a
+      href="{% url 'admin_dashboard:approval_queue' %}"
+      class="metric-card text-decoration-none"
+      style="color: inherit"
+    >
+      <div class="metric-icon orange"><i class="bi bi-clock-history"></i></div>
+      <div class="metric-value">{{ pending_listings }}</div>
+      <div class="metric-label">Pending Approvals</div>
+      {% if pending_listings > 0 %}
+      <div class="metric-change negative">
+        <i class="bi bi-exclamation-circle"></i> Action needed
+      </div>
+      {% endif %}
+    </a>
+
+    <a
+      href="{% url 'admin_dashboard:memes' %}"
+      class="metric-card text-decoration-none"
+      style="color: inherit"
+    >
+      <div class="metric-icon purple"><i class="bi bi-emoji-laughing"></i></div>
+      <div class="metric-value">{{ total_memes }}</div>
+      <div class="metric-label">Total Memes</div>
+    </a>
+  </div>
+
+  <div class="charts-grid">
+    <div class="chart-container">
+      <div class="chart-header"><h6 class="chart-title">User Growth</h6></div>
+      <div class="chart-wrapper"><canvas id="userGrowthChart"></canvas></div>
+    </div>
+
+    <div class="chart-container">
+      <div class="chart-header">
+        <h6 class="chart-title">Listing Activity</h6>
+      </div>
+      <div class="chart-wrapper">
+        <canvas id="listingActivityChart"></canvas>
+      </div>
+    </div>
+
+    <div class="chart-container full-width-chart">
+      <div class="chart-header">
+        <h6 class="chart-title">Engagement Over Time</h6>
+      </div>
+      <div class="chart-wrapper"><canvas id="engagementChart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card mt-4">
+    <div class="card-header">
+      <h6 class="card-title">Recent Activity</h6>
+      <a
+        href="{% url 'admin_dashboard:analytics' %}"
+        class="btn btn-sm btn-secondary"
+        >View All</a
+      >
+    </div>
+    <div class="card-body">
+      {% if recent_activities %}
+      <ul class="activity-list">
+        {% for activity in recent_activities %}
+        <li class="activity-item">
+          <div
+            class="activity-icon {% if activity.activity_type == 'listing_view' %}blue{% elif activity.activity_type == 'listing_like' %}green{% elif activity.activity_type == 'message_sent' %}purple{% else %}orange{% endif %}"
+            style="background: rgba(59, 130, 246, 0.1); color: var(--primary)"
+          >
+            <i
+              class="bi {% if activity.activity_type == 'listing_view' %}bi-eye{% elif activity.activity_type == 'listing_like' %}bi-heart{% elif activity.activity_type == 'message_sent' %}bi-chat-dots{% elif activity.activity_type == 'listing_created' %}bi-plus-circle{% else %}bi-activity{% endif %}"
+            ></i>
+          </div>
+          <div class="activity-content">
+            <div class="activity-title">
+              {% if activity.activity_type == 'listing_view' %}Viewed a listing
+              {% elif activity.activity_type == 'listing_like' %}Liked a listing
+              {% elif activity.activity_type == 'message_sent' %}Sent a message
+              {% elif activity.activity_type == 'listing_created' %}Created a new listing
+              {% elif activity.activity_type == 'profile_view' %}Viewed a profile
+              {% else %}{{ activity.activity_type|title }}
+              {% endif %}
+            </div>
+            <div class="activity-meta">
+              {{ activity.timestamp|date:"M d, Y H:i" }}
+            </div>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="empty-state">
+        <div class="empty-state-icon"><i class="bi bi-inbox"></i></div>
+        <div class="empty-state-title">No Recent Activity</div>
+        <div class="empty-state-text">
+          Activity will appear here as users interact with the platform.
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %} {% block extra_js %}
+<script>
+  async function loadMetrics() {
+    try {
+      const timeframe = new URLSearchParams(window.location.search).get("timeframe") || "1w";
+      const response = await fetch("/admin-dashboard/api/metrics/?timeframe=" + timeframe);
+      const data = await response.json();
+      if (data.total_users) {
+        const userChange = document.getElementById("userChange");
+        if (data.total_users.change_percent !== undefined) {
+          const change = data.total_users.change_percent;
+          userChange.innerHTML = change >= 0 ? "<i class=\"bi bi-arrow-up\"></i> " + Math.abs(change) + "%" : "<i class=\"bi bi-arrow-down\"></i> " + Math.abs(change) + "%";
+          userChange.className = change >= 0 ? "metric-change positive" : "metric-change negative";
+        }
+      }
+      if (data.active_listings) {
+        const listingChange = document.getElementById("listingChange");
+        listingChange.innerHTML = "<i class=\"bi bi-arrow-up\"></i> " + (data.active_listings.created_in_period || 0) + " new";
+      }
+      initCharts(data);
+    } catch (error) {
+      console.error("Error loading metrics:", error);
+      initCharts({});
+    }
+  }
+  var userGrowthChart, listingActivityChart, engagementChart;
+  function initCharts(data) {
+    var theme = localStorage.getItem("admin-theme") || "light";
+    var colors = window.chartColors;
+    var userGrowthCtx = document.getElementById("userGrowthChart").getContext("2d");
+    var userGrowthData = data.user_growth || { labels: [], data: [] };
+    if (userGrowthChart) userGrowthChart.destroy();
+    userGrowthChart = new Chart(userGrowthCtx, {
+      type: "line",
+      data: { labels: userGrowthData.labels || [], datasets: [{ label: "New Users", data: userGrowthData.data || [], borderColor: colors.colors[0], backgroundColor: colors.colors[0] + "20", fill: true, tension: 0.4, pointRadius: 4, pointHoverRadius: 6 }] },
+      options: getChartOptions(colors)
+    });
+    var listingCtx = document.getElementById("listingActivityChart").getContext("2d");
+    var listingData = data.listing_activity || { labels: [], created: [], approved: [] };
+    if (listingActivityChart) listingActivityChart.destroy();
+    listingActivityChart = new Chart(listingCtx, {
+      type: "bar",
+      data: { labels: listingData.labels || [], datasets: [{ label: "Created", data: listingData.created || [], backgroundColor: colors.colors[0], borderRadius: 6 }, { label: "Approved", data: listingData.approved || [], backgroundColor: colors.colors[1], borderRadius: 6 }] },
+      options: { ...getChartOptions(colors), plugins: { ...getChartOptions(colors).plugins, legend: { position: "top", labels: { color: colors.text } } } }
+    });
+    var engagementCtx = document.getElementById("engagementChart").getContext("2d");
+    var engagementData = data.engagement_over_time || { labels: [], views: [], likes: [], messages: [] };
+    if (engagementChart) engagementChart.destroy();
+    engagementChart = new Chart(engagementCtx, {
+      type: "line",
+      data: { labels: engagementData.labels || [], datasets: [{ label: "Views", data: engagementData.views || [], borderColor: colors.colors[0], backgroundColor: "transparent", tension: 0.4, pointRadius: 4 }, { label: "Likes", data: engagementData.likes || [], borderColor: colors.colors[1], backgroundColor: "transparent", tension: 0.4, pointRadius: 4 }, { label: "Messages", data: engagementData.messages || [], borderColor: colors.colors[2], backgroundColor: "transparent", tension: 0.4, pointRadius: 4 }] },
+      options: { ...getChartOptions(colors), plugins: { ...getChartOptions(colors).plugins, legend: { position: "top", labels: { color: colors.text } } } }
+    });
+  }
+  function getChartOptions(colors) {
+    return { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { backgroundColor: colors.text === "#64748b" ? "#1e293b" : "#ffffff", titleColor: colors.text === "#64748b" ? "#f8fafc" : "#0f172a", bodyColor: colors.text === "#64748b" ? "#cbd5e1" : "#475569", borderColor: colors.grid, borderWidth: 1, padding: 12, cornerRadius: 8 } }, scales: { x: { grid: { color: colors.grid, drawBorder: false }, ticks: { color: colors.text } }, y: { grid: { color: colors.grid, drawBorder: false }, ticks: { color: colors.text }, beginAtZero: true } } } };
+  }
+  window.addEventListener("themeChange", function(e) {
+    var colors = e.detail.colors;
+    if (userGrowthChart) { userGrowthChart.data.datasets[0].borderColor = colors.colors[0]; userGrowthChart.data.datasets[0].backgroundColor = colors.colors[0] + "20"; userGrowthChart.options.scales.x.grid.color = colors.grid; userGrowthChart.options.scales.y.grid.color = colors.grid; userGrowthChart.options.scales.x.ticks.color = colors.text; userGrowthChart.options.scales.y.ticks.color = colors.text; userGrowthChart.update(); }
+    if (listingActivityChart) { listingActivityChart.data.datasets[0].backgroundColor = colors.colors[0]; listingActivityChart.data.datasets[1].backgroundColor = colors.colors[1]; listingActivityChart.options.scales.x.grid.color = colors.grid; listingActivityChart.options.scales.y.grid.color = colors.grid; listingActivityChart.options.scales.x.ticks.color = colors.text; listingActivityChart.options.scales.y.ticks.color = colors.text; listingActivityChart.update(); }
+    if (engagementChart) { engagementChart.data.datasets[0].borderColor = colors.colors[0]; engagementChart.data.datasets[1].borderColor = colors.colors[1]; engagementChart.data.datasets[2].borderColor = colors.colors[2]; engagementChart.options.scales.x.grid.color = colors.grid; engagementChart.options.scales.y.grid.color = colors.grid; engagementChart.options.scales.x.ticks.color = colors.text; engagementChart.options.scales.y.ticks.color = colors.text; engagementChart.update(); }
+  });
+  document.addEventListener("DOMContentLoaded", loadMetrics);
+</script>
+{% endblock %}

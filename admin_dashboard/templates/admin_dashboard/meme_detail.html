@@ -1,0 +1,74 @@
+{% extends "admin_dashboard/base.html" %}
+{% block title %}Meme Details{% endblock title %}
+{% block page_title %}Meme Details{% endblock page_title %}
+{% block content %}
+<div class="fade-in">
+  <nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb" style="background:transparent;padding:0">
+      <li class="breadcrumb-item"><a href="{% url 'admin_dashboard:memes' %}" style="color:var(--text-secondary)">Memes</a></li>
+      <li class="breadcrumb-item active" aria-current="page">#{{ meme.id }}</li>
+    </ol>
+  </nav>
+
+  <div class="row">
+    <div class="col-lg-6 mb-4">
+      <div class="card">
+        <div class="card-body text-center">
+          {% if meme.meme_type == 'image' and meme.image %}
+          <img src="{{ meme.image.url }}" alt="{{ meme.title|default:'' }}" class="img-fluid rounded" style="max-height:400px;object-fit:contain" />
+          {% else %}
+          <div class="p-4 text-start border rounded" style="border-color:var(--border);min-height:120px">{{ meme.content|default:meme.title|default:"No content" }}</div>
+          {% endif %}
+          <div class="mt-3">
+            <span class="badge badge-primary">{{ meme.get_meme_type_display|default:meme.meme_type }}</span>
+            <span class="ms-2"><i class="bi bi-heart"></i> {{ meme.like_count }} likes</span>
+            <span class="ms-2 text-secondary">{{ meme.created_at|date:"M d, Y H:i" }}</span>
+          </div>
+        </div>
+      </div>
+      <div class="card mt-3">
+        <div class="card-header"><span class="card-title">Moderation</span></div>
+        <div class="card-body">
+          <button type="button" class="btn btn-danger" onclick="deleteMeme({{ meme.id }})">Delete Meme</button>
+          <a href="{% url 'admin_dashboard:memes' %}" class="btn btn-secondary">Back to list</a>
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header">
+          <span class="card-title">Uploader</span>
+        </div>
+        <div class="card-body">
+          <div class="d-flex align-items-center gap-2">
+            {% if meme.user.profile_picture %}
+            <img src="{{ meme.user.profile_picture.url }}" alt="" class="rounded-circle" style="width:40px;height:40px;object-fit:cover" />
+            {% else %}
+            <div class="user-avatar" style="width:40px;height:40px;font-size:0.9rem">{{ meme.user.email|slice:":1"|upper }}</div>
+            {% endif %}
+            <div>
+              <a href="{% url 'admin_dashboard:user_detail' meme.user.id %}">{% firstof meme.user.name meme.user.email %}</a>
+              <br /><span class="small text-secondary">{{ meme.user.email }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="card mb-4">
+        <div class="card-header"><span class="card-title">Comments / Reports</span></div>
+        <div class="card-body text-center text-secondary">
+          <p class="mb-0">No comments or reports. Integrate with your comments app if needed.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  window.deleteMeme = function(id) {
+    if (!confirm("Delete this meme?")) return;
+    fetch("/admin-dashboard/memes/" + id + "/delete/", { method: "POST", headers: { "X-CSRFToken": getCookie("csrftoken") } })
+      .then(function(r) { return r.json(); })
+      .then(function(data) { if (data.success) window.location.href = "{% url 'admin_dashboard:memes' %}"; else alert("Failed"); });
+  };
+  window.exportToPDF = function() { window.print(); };
+</script>
+{% endblock content %}
